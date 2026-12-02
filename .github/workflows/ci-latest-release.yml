@@ -32,8 +32,11 @@ concurrency:
 jobs:
   build-native:
     name: Build native ${{ matrix.arch }} image
-    # The create event has no branch filters; only version branches release images.
-    if: github.event_name != 'create' || (github.event.ref_type == 'branch' && startsWith(github.event.ref, 'v'))
+    # The create event has no ref filters; allow v* tags and release branches.
+    if: >-
+      github.event_name != 'create' ||
+      ((github.event.ref_type == 'tag' || github.event.ref_type == 'branch') &&
+       startsWith(github.event.ref, 'v'))
     strategy:
       fail-fast: false
       matrix:
