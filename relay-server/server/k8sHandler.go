@@ -52,6 +52,14 @@ type K8sHandler struct {
 	K8sPort  string
 }
 
+// kubeArmorPodSelectors lists the label selectors used to discover standard
+// KubeArmor DaemonSet pods and Kata sidecar pods (which intentionally omit
+// kubearmor-app so KubeArmorController does not exempt the Kata workload pod).
+var kubeArmorPodSelectors = []string{
+	"kubearmor-app=kubearmor",
+	"kubearmor.io/kata-sidecar=true",
+}
+
 var stdoutlogs = false
 var stdoutalerts = false
 var stdoutmsg = false
@@ -186,18 +194,23 @@ func (kh *K8sHandler) WatchKubeArmorPods(ctx context.Context, wg *sync.WaitGroup
 	}()
 
 	// Get the KubeArmor pods IP that were added before relay itself.
-	once := sync.Once{}
-	once.Do(func() {
-		kh.findExistingKaPodsIp(ctx, ipsChan)
-	})
+	kh.findExistingKaPodsIp(ctx, ipsChan)
 
-	podInformer := kh.getKaPodInformer(ipsChan)
-	podInformer.Run(ctx.Done())
+	var informersWg sync.WaitGroup
+	for _, selector := range kubeArmorPodSelectors {
+		podInformer := kh.getKaPodInformer(ctx, ipsChan, selector)
+		informersWg.Add(1)
+		go func(inf cache.SharedIndexInformer) {
+			defer informersWg.Done()
+			inf.Run(ctx.Done())
+		}(podInformer)
+	}
+	informersWg.Wait()
 }
 
-func (kh *K8sHandler) getKaPodInformer(ipsChan chan string) cache.SharedIndexInformer {
+func (kh *K8sHandler) getKaPodInformer(ctx context.Context, ipsChan chan string, labelSelector string) cache.SharedIndexInformer {
 	option := informers.WithTweakListOptions(func(lo *metav1.ListOptions) {
-		lo.LabelSelector = "kubearmor-app=kubearmor"
+		lo.LabelSelector = labelSelector
 	})
 
 	factory := informers.NewSharedInformerFactoryWithOptions(kh.K8sClient, 0, option)
@@ -211,8 +224,8 @@ func (kh *K8sHandler) getKaPodInformer(ipsChan chan string) cache.SharedIndexInf
 			}
 
 			if pod.Status.PodIP != "" {
-				// generate id <pod-name>:<pod-ip>
-				ipsChan <- generateID(pod.Name, pod.Status.PodIP)
+				// generate id <pod-name>#<pod-ip>
+				sendPodID(ctx, ipsChan, generateID(pod.Name, pod.Status.PodIP))
 			}
 		},
 		UpdateFunc: func(old, new interface{}) {
@@ -230,13 +243,20 @@ func (kh *K8sHandler) getKaPodInformer(ipsChan chan string) cache.SharedIndexInf
 				if oldPod.Status.PodIP != "" {
 					DeleteClientEntry(generateID(oldPod.Name, oldPod.Status.PodIP))
 				}
-				ipsChan <- generateID(newPod.Name, newPod.Status.PodIP)
+				sendPodID(ctx, ipsChan, generateID(newPod.Name, newPod.Status.PodIP))
 			}
 		},
 		DeleteFunc: func(obj interface{}) {
 			pod, ok := obj.(*corev1.Pod)
 			if !ok {
-				return
+				tombstone, ok := obj.(cache.DeletedFinalStateUnknown)
+				if !ok {
+					return
+				}
+				pod, ok = tombstone.Obj.(*corev1.Pod)
+				if !ok {
+					return
+				}
 			}
 
 			if pod.Status.PodIP != "" {
@@ -249,19 +269,27 @@ func (kh *K8sHandler) getKaPodInformer(ipsChan chan string) cache.SharedIndexInf
 }
 
 func (kh *K8sHandler) findExistingKaPodsIp(ctx context.Context, ipsChan chan string) {
-	pods, err := kh.K8sClient.CoreV1().Pods("").List(ctx, metav1.ListOptions{
-		LabelSelector: "kubearmor-app=kubearmor",
-	})
-
-	if err != nil {
-		kg.Errf("failed to list KubeArmor pods: %v", err)
-		return
-	}
-
-	for _, pod := range pods.Items {
-		if pod.Status.PodIP != "" {
-			ipsChan <- generateID(pod.Name, pod.Status.PodIP)
+	for _, selector := range kubeArmorPodSelectors {
+		pods, err := kh.K8sClient.CoreV1().Pods("").List(ctx, metav1.ListOptions{
+			LabelSelector: selector,
+		})
+		if err != nil {
+			kg.Errf("failed to list KubeArmor pods (%s): %v", selector, err)
+			continue
 		}
+
+		for _, pod := range pods.Items {
+			if pod.Status.PodIP != "" {
+				sendPodID(ctx, ipsChan, generateID(pod.Name, pod.Status.PodIP))
+			}
+		}
+	}
+}
+
+func sendPodID(ctx context.Context, ipsChan chan<- string, id string) {
+	select {
+	case ipsChan <- id:
+	case <-ctx.Done():
 	}
 }
 
