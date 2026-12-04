@@ -165,7 +165,7 @@ jobs:
           password: ${{ secrets.DOCKER_AUTHTOK }}
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@main
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign the Container Images
         env:
