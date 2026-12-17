@@ -645,6 +645,7 @@ func NewRelayServer(port, kubearmorGrpcPort string) *RelayServer {
 	MsgBufferChannel = make(chan *pb.Message, 100)
 
 	// listen to gRPC port
+	// #nosec G102 -- relay server must listen on all interfaces to serve gRPC connections
 	listener, err := net.Listen("tcp", ":"+rs.Port)
 	if err != nil {
 		kg.Errf("Failed to listen a port (%s)\n", rs.Port)
