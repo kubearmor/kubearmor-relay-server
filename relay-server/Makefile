@@ -1,10 +1,15 @@
-CURDIR  := $(shell pwd)
-VERSION := latest
+CURDIR    := $(shell pwd)
+VERSION   := latest
+GOFIPS140 ?= v1.0.0
 
 .PHONY: build
 build:
 	cd $(CURDIR); go mod tidy
-	cd $(CURDIR); go build -o kubearmor-relay-server main.go
+	cd $(CURDIR); CGO_ENABLED=0 GOFIPS140=$(GOFIPS140) go build $(GOFLAGS) -o kubearmor-relay-server .
+
+.PHONY: fips-strict
+fips-strict:
+	$(MAKE) build GOFLAGS="-tags=fipsstrict"
 
 .PHONY: run
 run: $(CURDIR)/kubearmor-relay-server

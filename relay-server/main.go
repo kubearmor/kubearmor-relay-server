@@ -4,6 +4,7 @@
 package main
 
 import (
+	"crypto/fips140"
 	"os"
 	"os/signal"
 	"syscall"
@@ -49,6 +50,7 @@ func GetOSSigChannel() chan os.Signal {
 
 func main() {
 	// == //
+	kg.Printf("FIPS-140: enabled=%t, enforced=%t, version=%s", fips140.Enabled(), fips140.Enforced(), fips140.Version())
 
 	// get arguments
 	if err := cfg.LoadConfig(); err != nil {

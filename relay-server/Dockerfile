@@ -8,7 +8,10 @@ WORKDIR /usr/src/kubearmor-relay-server
 
 COPY . .
 
-RUN CGO_ENABLED=0 make -C relay-server
+ARG GOFIPS140=v1.0.0
+ARG GOFLAGS=""
+
+RUN CGO_ENABLED=0 GOFIPS140=${GOFIPS140} GOFLAGS="${GOFLAGS}" make -C relay-server
 
 ### Copy executable image
 
@@ -30,6 +33,7 @@ COPY --from=builder /usr/src/kubearmor-relay-server/LICENSE /licenses/license.tx
 COPY --from=builder /usr/src/kubearmor-relay-server/relay-server/kubearmor-relay-server /KubeArmor/kubearmor-relay-server
 
 ENV HOME=/home/default
+ENV GODEBUG=fips140=only
 USER 1000:1000
 
 ENTRYPOINT ["/KubeArmor/kubearmor-relay-server"]

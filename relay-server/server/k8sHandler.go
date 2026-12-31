@@ -98,14 +98,20 @@ func NewK8sHandler() *K8sHandler {
 		Timeout: time.Second * 5,
 		// #nosec
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			TLSClientConfig: &tls.Config{
+				MinVersion:         tls.VersionTLS12,
+				InsecureSkipVerify: true,
+			},
 		},
 	}
 
 	kh.WatchClient = &http.Client{
 		// #nosec
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			TLSClientConfig: &tls.Config{
+				MinVersion:         tls.VersionTLS12,
+				InsecureSkipVerify: true,
+			},
 		},
 	}
 
