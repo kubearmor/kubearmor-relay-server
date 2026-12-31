@@ -59,6 +59,7 @@ func NewOpenSearchClient(
 		Password:  osPassword,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
+				MinVersion:         tls.VersionTLS12,
 				InsecureSkipVerify: osAllowInsecureTLS,
 			},
 		},

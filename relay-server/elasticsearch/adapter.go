@@ -60,6 +60,7 @@ func NewElasticsearchClient(esURL string, esUser string, esPassword string, esCa
 		MaxRetries: 5,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
+				MinVersion:         tls.VersionTLS12,
 				InsecureSkipVerify: esAllowInsecureTLS,
 			},
 		},
